@@ -18,46 +18,54 @@
     <div class="app-container">
         <!-- Top Navigation Bar -->
         <header class="top-nav">
-            <div class="brand">
-                <span class="logo-pulse"></span>
-                <h1>AIR<span class="highlight">CHORD</span> STUDIO</h1>
-                <span class="badge">v2.0 PRO</span>
-            </div>
-            <div class="nav-status">
-                <!-- Web MIDI Output Controller -->
-                <div class="midi-picker" title="Universal Web MIDI Output to DAWs & Hardware Synths">
-                    <span class="picker-icon">🎹</span>
-                    <select id="midiOutputSelect" class="glow-select small">
-                        <option value="">Web MIDI: Standby</option>
-                    </select>
-                    <select id="midiChannelSelect" class="glow-select mini" title="MIDI Channel">
-                        <option value="1">Ch 1</option>
-                        <option value="2">Ch 2</option>
-                        <option value="3">Ch 3</option>
-                        <option value="4">Ch 4</option>
-                        <option value="5">Ch 5</option>
-                        <option value="10">Ch 10</option>
-                    </select>
-                    <span id="midiActivityLed" class="midi-led" title="MIDI Signal Out">●</span>
-                    <button id="midiPanicBtn" class="icon-btn red" title="MIDI Panic (All Notes Off)">⏹</button>
+            <div class="top-nav-main">
+                <div class="brand">
+                    <span class="logo-pulse"></span>
+                    <h1>AIR<span class="highlight">CHORD</span> STUDIO</h1>
+                    <span class="badge">v2.0 PRO</span>
                 </div>
 
-                <!-- Camera Source Dropdown for DroidCam / External Cam -->
-                <div class="camera-picker" title="Select Webcam or DroidCam">
-                    <span class="picker-icon">📹</span>
-                    <select id="cameraSourceSelect" class="glow-select">
-                        <option value="">Searching for Cameras...</option>
-                    </select>
-                    <button id="refreshCamsBtn" class="icon-btn" title="Scan for DroidCam / Cameras">🔄 Scan</button>
-                    <button id="toggleMirrorBtn" class="mirror-btn active" title="Toggle Mirror Mode">🪞 Mirror: ON</button>
+                <!-- Hardware & Device Controls Toolbar -->
+                <div class="device-toolbar">
+                    <!-- Web MIDI Output Controller -->
+                    <div class="midi-picker" title="Universal Web MIDI Output to DAWs & Hardware Synths">
+                        <span class="picker-icon">🎹</span>
+                        <select id="midiOutputSelect" class="glow-select compact">
+                            <option value="">MIDI: Standby</option>
+                        </select>
+                        <select id="midiChannelSelect" class="glow-select mini compact" title="MIDI Channel">
+                            <option value="1">Ch 1</option>
+                            <option value="2">Ch 2</option>
+                            <option value="3">Ch 3</option>
+                            <option value="4">Ch 4</option>
+                            <option value="5">Ch 5</option>
+                            <option value="10">Ch 10</option>
+                        </select>
+                        <span id="midiActivityLed" class="midi-led" title="MIDI Signal Out">●</span>
+                        <button id="midiPanicBtn" class="icon-btn red compact" title="MIDI Panic (All Notes Off)">⏹</button>
+                    </div>
+
+                    <!-- Camera Source Dropdown for DroidCam / External Cam -->
+                    <div class="camera-picker" title="Select Webcam or DroidCam">
+                        <span class="picker-icon">📹</span>
+                        <select id="cameraSourceSelect" class="glow-select compact">
+                            <option value="">Searching Cameras...</option>
+                        </select>
+                        <button id="refreshCamsBtn" class="icon-btn compact" title="Scan for DroidCam / Cameras">🔄 Scan</button>
+                        <button id="toggleMirrorBtn" class="mirror-btn active compact" title="Toggle Mirror Mode">🪞 Mirror: ON</button>
+                    </div>
                 </div>
-                <div class="status-indicator" id="systemStatus">
-                    <span class="dot"></span>
-                    <span class="status-text">SYSTEM STANDBY</span>
+
+                <!-- Status & Primary CTA -->
+                <div class="nav-actions">
+                    <div class="status-indicator" id="systemStatus">
+                        <span class="dot"></span>
+                        <span class="status-text">SYSTEM STANDBY</span>
+                    </div>
+                    <button id="startAudioBtn" class="glow-btn header-cta">
+                        <span class="btn-icon">⚡</span> ACTIVATE AUDIO & CAM
+                    </button>
                 </div>
-                <button id="startAudioBtn" class="glow-btn">
-                    <span class="btn-icon">⚡</span> ACTIVATE AUDIO & CAM
-                </button>
             </div>
         </header>
 
