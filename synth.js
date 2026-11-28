@@ -218,7 +218,8 @@ class AirChordSynth {
         if (!match) return 440;
 
         const pitch = match[1];
-        let octave = parseInt(match[2], 10) + this.octaveShift;
+        const octShift = isNaN(this.octaveShift) ? 0 : this.octaveShift;
+        let octave = parseInt(match[2], 10) + octShift;
         octave = Math.max(1, Math.min(7, octave)); // Clamp between 1 and 7
 
         const semi = semitoneMap[pitch];
@@ -238,9 +239,11 @@ class AirChordSynth {
         if (!this.isAudioReady) {
             this.initAudio();
         }
-        if (this.ctx.state === 'suspended') {
+        if (this.ctx && this.ctx.state === 'suspended') {
             this.ctx.resume();
         }
+
+        this.lastPlayedNotes = notes;
 
         // Send MIDI Note-On if external MIDI controller is connected
         if (this.midiController && this.midiController.isEnabled && this.currentChordName !== chordName) {
@@ -249,11 +252,19 @@ class AirChordSynth {
 
         // Arpeggiator Mode handling
         if (this.playMode === 'arpeggio') {
-            if (this.currentChordName !== chordName) {
-                this.currentChordName = chordName;
-                this.startArpeggiator(notes);
+            if (this.currentChordName === chordName && this.arpIsPlaying) {
+                return;
             }
+            this.releaseVoices(true);
+            this.stopArpeggiator();
+            this.currentChordName = chordName;
+            this.startArpeggiator(notes);
             return;
+        }
+
+        // If in sustain or strum mode and arpeggiator was playing, stop it
+        if (this.arpIsPlaying) {
+            this.stopArpeggiator();
         }
 
         // If the exact chord is already playing and sustaining, keep sustaining it smoothly
@@ -278,11 +289,15 @@ class AirChordSynth {
 
             // Voice Gain Envelope
             const voiceGain = this.ctx.createGain();
-            voiceGain.gain.setValueAtTime(0.0001, startTime);
-            voiceGain.gain.exponentialRampToValueAtTime(0.25 / Math.sqrt(notes.length), startTime + preset.attack);
+            voiceGain.gain.setValueAtTime(0.0001, now);
+            if (startTime > now) {
+                voiceGain.gain.setValueAtTime(0.0001, startTime);
+            }
+            const attackTime = (this.playMode === 'strum') ? Math.min(preset.attack, 0.04) : preset.attack;
+            voiceGain.gain.exponentialRampToValueAtTime(0.25 / Math.sqrt(notes.length), startTime + attackTime);
             voiceGain.gain.exponentialRampToValueAtTime(
                 (0.25 / Math.sqrt(notes.length)) * preset.sustain,
-                startTime + preset.attack + preset.decay
+                startTime + attackTime + preset.decay
             );
 
             // Dual detuned oscillators for lush warmth
@@ -435,27 +450,19 @@ class AirChordSynth {
     }
 
     /**
-     * Releases active chord notes with natural envelope tail
+     * Smoothly fades out and stops active sustained voices without resetting chord metadata
      */
-    releaseChord(immediate = false) {
-        this.stopArpeggiator();
-        if (this.midiController && this.midiController.isEnabled) {
-            this.midiController.releaseChord();
-        }
-
-        if (!this.isAudioReady || this.activeVoices.length === 0) {
-            this.currentChordName = null;
-            return;
-        }
+    releaseVoices(immediate = false) {
+        if (!this.isAudioReady || this.activeVoices.length === 0) return;
 
         const now = this.ctx.currentTime;
         const preset = this.presets[this.currentPreset];
-        const releaseTime = immediate ? 0.05 : preset.release;
+        const releaseTime = immediate ? 0.04 : preset.release;
 
         this.activeVoices.forEach(voice => {
             try {
                 voice.gain.gain.cancelScheduledValues(now);
-                voice.gain.gain.setValueAtTime(voice.gain.gain.value, now);
+                voice.gain.gain.setValueAtTime(Math.max(0.0001, voice.gain.gain.value), now);
                 voice.gain.gain.exponentialRampToValueAtTime(0.0001, now + releaseTime);
 
                 // Stop & disconnect after release has finished
@@ -476,6 +483,18 @@ class AirChordSynth {
         });
 
         this.activeVoices = [];
+    }
+
+    /**
+     * Releases active chord notes with natural envelope tail and stops arpeggiator
+     */
+    releaseChord(immediate = false) {
+        this.stopArpeggiator();
+        if (this.midiController && this.midiController.isEnabled) {
+            this.midiController.releaseChord();
+        }
+
+        this.releaseVoices(immediate);
         this.currentChordName = null;
     }
 
@@ -537,12 +556,29 @@ class AirChordSynth {
      * Set Octave Shift (-1, 0, +1)
      */
     setOctave(octave) {
+        if (isNaN(octave)) return;
         this.octaveShift = octave;
         // Re-trigger current chord if playing to shift frequency
-        if (this.currentChordName && this.activeVoices.length > 0) {
+        if (this.currentChordName && this.lastPlayedNotes) {
             const chordName = this.currentChordName;
-            const currentNotes = this.activeVoices.map(v => v.note);
+            const currentNotes = [...this.lastPlayedNotes];
+            this.releaseChord(true);
             this.playChord(chordName, currentNotes);
+        }
+    }
+
+    /**
+     * Sets playback mode ('sustain', 'strum', 'arpeggio') and smoothly switches active playback
+     */
+    setPlayMode(mode) {
+        if (!mode) return;
+        const prevMode = this.playMode;
+        this.playMode = mode;
+        if (prevMode !== mode && this.currentChordName && this.lastPlayedNotes) {
+            const currentChord = this.currentChordName;
+            const currentNotes = [...this.lastPlayedNotes];
+            this.releaseChord(true);
+            this.playChord(currentChord, currentNotes);
         }
     }
 

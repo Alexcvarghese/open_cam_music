@@ -288,16 +288,21 @@ class AirChordApp {
             });
         });
 
-        // Octave segmented buttons
-        document.querySelectorAll('.segment-btn').forEach(btn => {
-            btn.addEventListener('click', (e) => {
-                document.querySelectorAll('.segment-btn').forEach(b => b.classList.remove('active'));
-                const target = e.currentTarget;
-                target.classList.add('active');
-                const octave = parseInt(target.dataset.octave, 10);
-                this.synth.setOctave(octave);
+        // Octave segmented buttons (scoped strictly to #octaveControl)
+        const octaveControl = document.getElementById('octaveControl');
+        if (octaveControl) {
+            octaveControl.querySelectorAll('.segment-btn').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    octaveControl.querySelectorAll('.segment-btn').forEach(b => b.classList.remove('active'));
+                    const target = e.currentTarget;
+                    target.classList.add('active');
+                    const octave = parseInt(target.dataset.octave, 10);
+                    if (!isNaN(octave)) {
+                        this.synth.setOctave(octave);
+                    }
+                });
             });
-        });
+        }
 
         // Volume slider
         this.masterVolume.addEventListener('input', (e) => {
@@ -603,18 +608,14 @@ class AirChordApp {
                 const target = e.currentTarget;
                 target.classList.add('active');
                 const mode = target.dataset.mode;
+                if (!mode) return;
 
-                this.synth.playMode = mode;
+                this.synth.setPlayMode(mode);
                 if (this.activeModeTag) this.activeModeTag.textContent = mode.toUpperCase();
 
                 // Show sub-controls only when arpeggiator is selected
                 if (this.arpSubcontrols) {
                     this.arpSubcontrols.style.display = (mode === 'arpeggio') ? 'block' : 'none';
-                }
-
-                // If currently playing chord, re-trigger under new mode
-                if (this.synth.currentChordName && this.gestureRecognizer.activeGesture) {
-                    this.synth.playChord(this.gestureRecognizer.activeGesture.name, this.gestureRecognizer.activeGesture.notes);
                 }
             });
         });
@@ -623,18 +624,27 @@ class AirChordApp {
         if (this.arpPatternSelect) {
             this.arpPatternSelect.addEventListener('change', (e) => {
                 this.synth.arpPattern = e.target.value;
+                if (this.synth.arpIsPlaying && this.synth.lastPlayedNotes) {
+                    this.synth.startArpeggiator(this.synth.lastPlayedNotes);
+                }
             });
         }
 
         if (this.arpRateSelect) {
             this.arpRateSelect.addEventListener('change', (e) => {
                 this.synth.arpRate = e.target.value;
+                if (this.synth.arpIsPlaying && this.synth.lastPlayedNotes) {
+                    this.synth.startArpeggiator(this.synth.lastPlayedNotes);
+                }
             });
         }
 
         if (this.arpOctSelect) {
             this.arpOctSelect.addEventListener('change', (e) => {
                 this.synth.arpOctaves = parseInt(e.target.value, 10);
+                if (this.synth.arpIsPlaying && this.synth.lastPlayedNotes) {
+                    this.synth.startArpeggiator(this.synth.lastPlayedNotes);
+                }
             });
         }
     }
