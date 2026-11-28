@@ -55,16 +55,27 @@ body {
     backdrop-filter: blur(12px);
     border: 1px solid var(--border-card);
     border-radius: 12px;
-    padding: 10px 18px;
+    padding: 8px 16px;
     box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+}
+
+.top-nav::-webkit-scrollbar {
+    display: none;
 }
 
 .top-nav-main {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 14px;
+    gap: 12px;
     width: 100%;
+    min-width: max-content;
+    flex-wrap: nowrap !important;
+    white-space: nowrap;
 }
 
 .brand {
@@ -72,6 +83,7 @@ body {
     align-items: center;
     gap: 10px;
     flex-shrink: 0;
+    white-space: nowrap;
 }
 
 .brand h1 {
@@ -106,7 +118,8 @@ body {
     display: flex;
     align-items: center;
     gap: 10px;
-    flex-wrap: nowrap;
+    flex-wrap: nowrap !important;
+    flex-shrink: 0;
 }
 
 /* Primary Action & Status */
@@ -115,6 +128,8 @@ body {
     align-items: center;
     gap: 14px;
     flex-shrink: 0;
+    flex-wrap: nowrap !important;
+    white-space: nowrap;
 }
 
 .header-cta {
@@ -122,6 +137,7 @@ body {
     font-size: 0.82rem;
     white-space: nowrap;
     letter-spacing: 1px;
+    flex-shrink: 0;
 }
 
 /* Camera Picker & MIDI Picker */
@@ -134,6 +150,7 @@ body {
     padding: 4px 8px;
     height: 38px;
     flex-shrink: 0;
+    white-space: nowrap;
 }
 
 .camera-picker {
@@ -221,34 +238,10 @@ body {
     color: var(--neon-cyan);
 }
 
-/* Responsive Top Nav for Laptops & Mobile */
-@media (max-width: 1280px) {
-    .top-nav-main {
-        flex-wrap: wrap;
-        justify-content: space-between;
-        gap: 12px;
-    }
-    .device-toolbar {
-        order: 3;
-        width: 100%;
-        justify-content: center;
-        padding-top: 8px;
-        border-top: 1px solid rgba(255, 255, 255, 0.07);
-        gap: 14px;
-    }
-}
-
+/* Top Nav remains strictly single-row and non-wrapping across all displays */
 @media (max-width: 768px) {
     .brand h1 {
-        font-size: 1rem;
-    }
-    .device-toolbar {
-        flex-wrap: wrap;
-        justify-content: center;
-    }
-    .camera-picker, .midi-picker {
-        width: 100%;
-        justify-content: space-between;
+        font-size: 1.05rem;
     }
 }
 
@@ -266,6 +259,8 @@ body {
     font-weight: 600;
     letter-spacing: 1px;
     color: var(--text-secondary);
+    flex-shrink: 0;
+    white-space: nowrap;
 }
 
 .status-indicator .dot {
