@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AirChord Studio - Real-Time Hand Gesture Synthesizer</title>
+    <link rel="stylesheet" href="style.css">
+    <!-- Google Fonts for crisp futuristic typography -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- MediaPipe Hands & Camera Utils via CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+</head>
+<body>
+    <div class="app-container">
+        <!-- Top Navigation Bar -->
+        <header class="top-nav">
+            <div class="brand">
+                <span class="logo-pulse"></span>
+                <h1>AIR<span class="highlight">CHORD</span> STUDIO</h1>
+                <span class="badge">v2.0 PRO</span>
+            </div>
+            <div class="nav-status">
+                <!-- Web MIDI Output Controller -->
+                <div class="midi-picker" title="Universal Web MIDI Output to DAWs & Hardware Synths">
+                    <span class="picker-icon">🎹</span>
+                    <select id="midiOutputSelect" class="glow-select small">
+                        <option value="">Web MIDI: Standby</option>
+                    </select>
+                    <select id="midiChannelSelect" class="glow-select mini" title="MIDI Channel">
+                        <option value="1">Ch 1</option>
+                        <option value="2">Ch 2</option>
+                        <option value="3">Ch 3</option>
+                        <option value="4">Ch 4</option>
+                        <option value="5">Ch 5</option>
+                        <option value="10">Ch 10</option>
+                    </select>
+                    <span id="midiActivityLed" class="midi-led" title="MIDI Signal Out">●</span>
+                    <button id="midiPanicBtn" class="icon-btn red" title="MIDI Panic (All Notes Off)">⏹</button>
+                </div>
+
+                <!-- Camera Source Dropdown for DroidCam / External Cam -->
+                <div class="camera-picker" title="Select Webcam or DroidCam">
+                    <span class="picker-icon">📹</span>
+                    <select id="cameraSourceSelect" class="glow-select">
+                        <option value="">Searching for Cameras...</option>
+                    </select>
+                    <button id="refreshCamsBtn" class="icon-btn" title="Scan for DroidCam / Cameras">🔄 Scan</button>
+                    <button id="toggleMirrorBtn" class="mirror-btn active" title="Toggle Mirror Mode">🪞 Mirror: ON</button>
+                </div>
+                <div class="status-indicator" id="systemStatus">
+                    <span class="dot"></span>
+                    <span class="status-text">SYSTEM STANDBY</span>
+                </div>
+                <button id="startAudioBtn" class="glow-btn">
+                    <span class="btn-icon">⚡</span> ACTIVATE AUDIO & CAM
+                </button>
+            </div>
+        </header>
+
+        <!-- Main Studio Grid -->
+        <main class="studio-grid">
+            <!-- Left Panel: Live Camera & Landmark HUD -->
+            <section class="camera-stage">
+                <div class="video-wrapper">
+                    <!-- Mirrored Video Stream -->
+                    <video id="webcam" playsinline autoplay muted></video>
+                    <!-- Overlay Canvas for Hand Landmarks & Hologram Effects -->
+                    <canvas id="landmarkCanvas"></canvas>
+
+                    <!-- In-Stream Floating HUD Badges -->
+                    <div class="floating-hud">
+                        <div class="hud-box top-left">
+                            <span class="hud-label">TRACKING STATUS</span>
+                            <div class="hud-val" id="hudTracking">NO HAND DETECTED</div>
+                        </div>
+                        <div class="hud-box top-right">
+                            <span class="hud-label">FPS / LATENCY</span>
+                            <div class="hud-val" id="hudLatency">60 FPS &bull; &lt;10ms</div>
+                        </div>
+                    </div>
+
+                    <!-- Spatial Filter & Panning Indicator Bar -->
+                    <div class="spatial-radar" id="spatialRadar">
+                        <div class="radar-dot" id="radarDot"></div>
+                        <div class="radar-label">SPATIAL FILTER & PANNING MODULATOR</div>
+                    </div>
+
+                    <!-- Prompt to Click Start if Audio Context is Locked -->
+                    <div class="audio-prompt-overlay" id="audioPromptOverlay">
+                        <div class="prompt-content">
+                            <div class="prompt-icon">🖐️ 🎶</div>
+                            <h2>Welcome to AirChord Studio</h2>
+                            <p>Play continuous musical chords in real-time using hand gestures and live webcam tracking.</p>
+                            <button id="overlayStartBtn" class="glow-btn large">START AIRCHORD STUDIO</button>
+                            <div class="prompt-note">Requires camera access & Web Audio permissions</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Bottom Telemetry Bar under Camera -->
+                <div class="telemetry-bar">
+                    <div class="finger-status-group">
+                        <span class="group-title">FINGERS DETECTED:</span>
+                        <div class="finger-badge" id="fbThumb">THUMB</div>
+                        <div class="finger-badge" id="fbIndex">INDEX</div>
+                        <div class="finger-badge" id="fbMiddle">MID</div>
+                        <div class="finger-badge" id="fbRing">RING</div>
+                        <div class="finger-badge" id="fbPinky">PINKY</div>
+                    </div>
+                    <div class="confidence-meter">
+                        <span class="meter-label">CONFIDENCE:</span>
+                        <div class="meter-bar-bg">
+                            <div class="meter-bar-fill" id="confidenceFill" style="width: 0%;"></div>
+                        </div>
+                        <span class="meter-val" id="confidenceVal">0%</span>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Right Panel: Synthesizer Controls, Active Chord & Visualizer -->
+            <aside class="control-panel">
+                <!-- Active Chord Display Card -->
+                <div class="glass-card active-chord-card">
+                    <div class="card-header">
+                        <span class="header-tag">ACTIVE SOUND GENERATOR</span>
+                        <span class="live-dot">LIVE</span>
+                    </div>
+                    <div class="chord-main-display">
+                        <div class="gesture-icon" id="gestureIconDisplay">✊</div>
+                        <div class="chord-text-group">
+                            <div class="gesture-name" id="gestureNameDisplay">Rest / Mute</div>
+                            <div class="chord-name" id="chordNameDisplay">SILENCE</div>
+                        </div>
+                    </div>
+                    <!-- Musical Notes Triad / 7th Badges -->
+                    <div class="notes-badges" id="notesBadgesContainer">
+                        <span class="note-pill inactive">---</span>
+                    </div>
+                </div>
+
+                <!-- Real-Time Audio Frequency Spectrum & Oscilloscope -->
+                <div class="glass-card visualizer-card">
+                    <div class="card-header">
+                        <span class="header-tag">AUDIO SPECTRUM & WAVEFORM</span>
+                        <div class="viz-mode-toggle">
+                            <button class="small-btn active" id="btnVizWave">WAVE</button>
+                            <button class="small-btn" id="btnVizBars">BARS</button>
+                        </div>
+                    </div>
+                    <canvas id="visualizerCanvas" width="400" height="120"></canvas>
+                </div>
+
+                <!-- Sound Presets & Controls -->
+                <div class="glass-card controls-card">
+                    <div class="card-header">
+                        <span class="header-tag">SYNTHESIZER ENGINE</span>
+                    </div>
+                    
+                    <!-- Instrument Presets Grid -->
+                    <div class="control-group">
+                        <label class="control-label">INSTRUMENT PRESET</label>
+                        <div class="preset-selector-grid">
+                            <button class="preset-btn active" data-preset="analog_pad">
+                                <span class="preset-icon">🌟</span> Analog Pad
+                            </button>
+                            <button class="preset-btn" data-preset="electric_piano">
+                                <span class="preset-icon">🎹</span> E-Piano
+                            </button>
+                            <button class="preset-btn" data-preset="dream_strings">
+                                <span class="preset-icon">🎻</span> Strings
+                            </button>
+                            <button class="preset-btn" data-preset="chiptune">
+                                <span class="preset-icon">👾</span> Chiptune
+                            </button>
+                            <button class="preset-btn" data-preset="ambient_cosmic">
+                                <span class="preset-icon">🔮</span> Cosmic
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Octave & Volume Row -->
+                    <div class="control-row">
+                        <div class="control-item">
+                            <label class="control-label">OCTAVE SHIFT</label>
+                            <div class="segmented-control" id="octaveControl">
+                                <button class="segment-btn" data-octave="-1">-1</button>
+                                <button class="segment-btn active" data-octave="0">0 (Normal)</button>
+                                <button class="segment-btn" data-octave="1">+1</button>
+                            </div>
+                        </div>
+                        <div class="control-item">
+                            <label class="control-label">MASTER GAIN</label>
+                            <div class="slider-wrapper">
+                                <input type="range" id="masterVolume" min="0" max="1" step="0.05" value="0.7">
+                                <span id="volVal">70%</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Smart Chord Strummer & Arpeggiator Engine -->
+                    <div class="control-group strummer-arp-box">
+                        <div class="box-label-row">
+                            <label class="control-label">PLAYBACK MODE</label>
+                            <span class="sub-tag" id="activeModeTag">SUSTAIN</span>
+                        </div>
+                        <div class="segmented-control" id="playModeControl">
+                            <button class="segment-btn active" data-mode="sustain">🎵 Sustain</button>
+                            <button class="segment-btn" data-mode="strum">🎸 Strum</button>
+                            <button class="segment-btn" data-mode="arpeggio">⚡ Arpeggio</button>
+                        </div>
+
+                        <!-- Sub-controls for Arpeggiator & Strummer -->
+                        <div class="arp-subcontrols" id="arpSubcontrols" style="display: none;">
+                            <div class="arp-row">
+                                <div class="arp-item">
+                                    <span class="mini-lbl">PATTERN:</span>
+                                    <select id="arpPatternSelect" class="glow-select mini">
+                                        <option value="up">▲ Up</option>
+                                        <option value="down">▼ Down</option>
+                                        <option value="updown">▲▼ Up-Down</option>
+                                        <option value="random">🎲 Random</option>
+                                    </select>
+                                </div>
+                                <div class="arp-item">
+                                    <span class="mini-lbl">RATE:</span>
+                                    <select id="arpRateSelect" class="glow-select mini">
+                                        <option value="1/4">1/4 Note</option>
+                                        <option value="1/8" selected>1/8 Note</option>
+                                        <option value="1/16">1/16 Note</option>
+                                        <option value="triplet">Triplet</option>
+                                    </select>
+                                </div>
+                                <div class="arp-item">
+                                    <span class="mini-lbl">OCT:</span>
+                                    <select id="arpOctSelect" class="glow-select mini">
+                                        <option value="1">1 Oct</option>
+                                        <option value="2">2 Oct</option>
+                                        <option value="3">3 Oct</option>
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Modulation Toggles -->
+                    <div class="toggle-row">
+                        <label class="toggle-container">
+                            <input type="checkbox" id="spatialModToggle" checked>
+                            <span class="toggle-mark"></span>
+                            Hand Position Filters (X/Y Modulation)
+                        </label>
+                        <label class="toggle-container">
+                            <input type="checkbox" id="showLandmarksToggle" checked>
+                            <span class="toggle-mark"></span>
+                            Show Cyber Skeleton
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Quick Telemetry & Active Status -->
+                <div class="glass-card mini-status-card">
+                    <div class="card-header">
+                        <span class="header-tag">DETECTION MONITOR</span>
+                        <span class="sub-tag">REAL-TIME</span>
+                    </div>
+                    <div class="mini-status-content">
+                        <div class="status-row">
+                            <span class="lbl">Current Pose:</span>
+                            <span class="val" id="miniPoseVal">None (Idle)</span>
+                        </div>
+                        <div class="status-row">
+                            <span class="lbl">Assigned Chord:</span>
+                            <span class="val highlight" id="miniChordVal">Silence</span>
+                        </div>
+                        <div class="status-row">
+                            <span class="lbl">Filter Cutoff:</span>
+                            <span class="val" id="miniFilterVal">1800 Hz</span>
+                        </div>
+                    </div>
+                </div>
+            </aside>
+        </main>
+
+        <!-- Songbook & Chord Progression Trainer (Gamified Mode) -->
+        <section class="glass-card trainer-section">
+            <div class="trainer-header">
+                <div class="trainer-title-group">
+                    <span class="badge-pill game">GAMIFIED RHYTHM TRAINER</span>
+                    <h2>SONGBOOK & CHORD HIGHWAY</h2>
+                    <p class="subtitle">Play popular chord progressions in rhythm! Timing accuracy detection, combo multipliers, and hit scoring.</p>
+                </div>
+                <div class="trainer-song-picker-row">
+                    <select id="songbookSelect" class="glow-select">
+                        <!-- Loaded dynamically from SONGBOOK_CATALOG -->
+                    </select>
+                    <button id="startTrainerBtn" class="glow-btn play-game">
+                        <span class="icon">🎮</span> START SONG GAME
+                    </button>
+                </div>
+            </div>
+
+            <!-- Gamified HUD / Highway Track -->
+            <div class="trainer-hud-track">
+                <!-- Score & Telemetry -->
+                <div class="trainer-telemetry">
+                    <div class="stat-box">
+                        <span class="stat-lbl">SCORE</span>
+                        <span class="stat-num" id="trainerScore">0000</span>
+                    </div>
+                    <div class="stat-box">
+                        <span class="stat-lbl">COMBO</span>
+                        <span class="stat-num combo" id="trainerCombo">x0</span>
+                    </div>
+                    <div class="stat-box">
+                        <span class="stat-lbl">ACCURACY</span>
+                        <span class="stat-num" id="trainerAccuracy">100%</span>
+                    </div>
+                </div>
+
+                <!-- Central Prompt Display (Current Target Chord + Countdown Ring) -->
+                <div class="trainer-prompt-stage">
+                    <div class="target-chord-display" id="targetChordDisplay">
+                        <div class="target-sub">TARGET CHORD:</div>
+                        <div class="target-main">
+                            <span class="target-icon" id="targetChordIcon">👍</span>
+                            <span class="target-name" id="targetChordName">Select a song to start</span>
+                        </div>
+                        <div class="target-countdown" id="targetCountdown">HIT ON BEAT 1</div>
+                    </div>
+                    <div class="hit-rating-badge idle" id="hitRatingBadge">READY</div>
+                    <div class="next-chord-preview" id="nextChordPreview">
+                        <span class="preview-lbl">UPCOMING:</span>
+                        <span class="preview-val" id="nextChordVal">---</span>
+                    </div>
+                </div>
+
+                <!-- Song Progress Bar -->
+                <div class="song-progress-container">
+                    <div class="song-progress-fill" id="songProgressFill" style="width: 0%;"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Rhythm Workstation & Chord Looper (4/4, 3/4, 6/8, 7/8 with Tempo Adjustment) -->
+        <section class="glass-card rhythm-workstation-section">
+            <div class="rhythm-header">
+                <div class="rhythm-title-group">
+                    <span class="badge-pill">POLY-RHYTHMIC SEQUENCER & LOOPER</span>
+                    <h2>DRUM MACHINE & CHORD LOOPER</h2>
+                    <p class="subtitle">Jam over procedural Web Audio drums with 4/4, 3/4, 6/8, and 7/8 time signatures, live tempo adjustment, and measure-synced chord looping.</p>
+                </div>
+                <div class="rhythm-transport-actions">
+                    <button id="toggleDrumsBtn" class="drum-play-btn">
+                        <span class="icon">▶</span> START BEATS
+                    </button>
+                    <button id="toggleMetronomeBtn" class="metronome-btn" title="Toggle Click Track">
+                        🔔 Metronome: OFF
+                    </button>
+                </div>
+            </div>
+
+            <!-- Controls Row: Time Signatures, Tempo, and Drum Kit -->
+            <div class="rhythm-controls-row">
+                <!-- Time Signatures -->
+                <div class="rhythm-control-block">
+                    <label class="block-label">TIME SIGNATURE</label>
+                    <div class="time-sig-group" id="timeSigGroup">
+                        <button class="time-sig-btn active" data-sig="4/4">
+                            <span class="sig-val">4/4</span>
+                            <span class="sig-sub">Standard / Pop</span>
+                        </button>
+                        <button class="time-sig-btn" data-sig="3/4">
+                            <span class="sig-val">3/4</span>
+                            <span class="sig-sub">Waltz / Ballad</span>
+                        </button>
+                        <button class="time-sig-btn" data-sig="6/8">
+                            <span class="sig-val">6/8</span>
+                            <span class="sig-sub">Blues / Triplet</span>
+                        </button>
+                        <button class="time-sig-btn" data-sig="7/8">
+                            <span class="sig-val">7/8</span>
+                            <span class="sig-sub">Progressive (2+2+3)</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Tempo (BPM) Adjustment -->
+                <div class="rhythm-control-block tempo-block">
+                    <div class="tempo-header-row">
+                        <label class="block-label">TEMPO (BPM)</label>
+                        <span class="bpm-badge" id="bpmDisplay">100 BPM</span>
+                    </div>
+                    <div class="tempo-adjust-row">
+                        <button class="bpm-step-btn" data-step="-5">-5</button>
+                        <button class="bpm-step-btn" data-step="-1">-1</button>
+                        <input type="range" id="bpmSlider" min="50" max="220" value="100">
+                        <button class="bpm-step-btn" data-step="1">+1</button>
+                        <button class="bpm-step-btn" data-step="5">+5</button>
+                        <button id="tapTempoBtn" class="tap-btn">🥁 TAP</button>
+                    </div>
+                </div>
+
+                <!-- Drum Kit Selector & Volumes -->
+                <div class="rhythm-control-block kit-block">
+                    <label class="block-label">DRUM KIT & VOLUMES</label>
+                    <div class="kit-selector-row">
+                        <select id="drumKitSelect" class="glow-select small">
+                            <option value="808">🥁 808 Trap & Hip-Hop</option>
+                            <option value="acoustic">🎸 Acoustic Punch</option>
+                            <option value="synthwave">🕹️ Synthwave Retro</option>
+                            <option value="lofi">☕ Lo-Fi Chill Vinyl</option>
+                        </select>
+                        <div class="vol-slider-mini">
+                            <span>Drums:</span>
+                            <input type="range" id="drumVolSlider" min="0" max="1" step="0.05" value="0.75">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Live LED Beat Steps Indicator -->
+            <div class="sequencer-led-container">
+                <div class="led-label">LIVE STEP SEQUENCER:</div>
+                <div class="led-steps-grid" id="ledStepsGrid">
+                    <!-- Dynamically populated with step LEDs -->
+                </div>
+            </div>
+
+            <!-- Integrated Chord Looper -->
+            <div class="looper-bar">
+                <div class="looper-meta">
+                    <span class="looper-badge">CHORD LOOPER</span>
+                    <span class="looper-status-pill idle" id="looperStatusPill">IDLE (NOT RECORDING)</span>
+                </div>
+                <div class="looper-controls">
+                    <button class="looper-action-btn arm" id="armLooper2BarsBtn">
+                        🔴 REC 2 BARS
+                    </button>
+                    <button class="looper-action-btn arm" id="armLooper4BarsBtn">
+                        🔴 REC 4 BARS
+                    </button>
+                    <button class="looper-action-btn clear" id="clearLooperBtn">
+                        ⏹ CLEAR LOOP
+                    </button>
+                </div>
+                <div class="looper-progress-wrapper">
+                    <div class="looper-progress-fill" id="looperProgressFill" style="width: 0%;"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Big Expanded Gesture & Chord Remapping Command Center -->
+        <section class="glass-card gesture-studio-section">
+            <div class="section-header">
+                <div class="header-titles">
+                    <div class="badge-pill">INTERACTIVE REMAPPER</div>
+                    <h2>GESTURE &bull; CHORD CUSTOMIZATION STUDIO</h2>
+                    <p class="subtitle">Customize which musical chord is triggered by each hand gesture. Changes apply immediately in real-time!</p>
+                </div>
+                <div class="header-actions">
+                    <div class="preset-pill-group">
+                        <span class="pill-title">Progression Presets:</span>
+                        <button class="action-pill-btn" data-preset-prog="pop_progression">🎵 Pop (C-G-Am-F)</button>
+                        <button class="action-pill-btn" data-preset-prog="jazz_chromatic">🎷 Jazz (C#m7-F#7-B)</button>
+                        <button class="action-pill-btn" data-preset-prog="chromatic_neo_soul">✨ Neo-Soul (Eb-Bb-Ab-Db)</button>
+                        <button class="action-pill-btn" data-preset-prog="ambient_minor">🌌 Ambient Minor</button>
+                    </div>
+                    <button id="resetMappingsBtn" class="reset-btn" title="Reset all gestures to default chords">
+                        🔄 Reset Defaults
+                    </button>
+                </div>
+            </div>
+
+            <!-- Root Note Quick Filter Bar (C, C#, D, D#, Eb, F, F#, G, G#, A, Bb, B) -->
+            <div class="root-filter-bar">
+                <span class="filter-label">QUICK ROOT FILTER:</span>
+                <div class="root-pills-container" id="rootPillsContainer">
+                    <button class="root-pill active" data-root="ALL">ALL (80+ Chords)</button>
+                    <button class="root-pill" data-root="C">C</button>
+                    <button class="root-pill" data-root="C#/Db">C# / Db</button>
+                    <button class="root-pill" data-root="D">D</button>
+                    <button class="root-pill" data-root="D#/Eb">D# / Eb</button>
+                    <button class="root-pill" data-root="E">E</button>
+                    <button class="root-pill" data-root="F">F</button>
+                    <button class="root-pill" data-root="F#/Gb">F# / Gb</button>
+                    <button class="root-pill" data-root="G">G</button>
+                    <button class="root-pill" data-root="G#/Ab">G# / Ab</button>
+                    <button class="root-pill" data-root="A">A</button>
+                    <button class="root-pill" data-root="A#/Bb">A# / Bb</button>
+                    <button class="root-pill" data-root="B">B</button>
+                </div>
+            </div>
+
+            <!-- Large Grid Showing All 10+ Gesture Cards -->
+            <div class="gesture-grid-large" id="gestureGridLarge">
+                <!-- Dynamically populated with large interactive gesture cards -->
+            </div>
+        </section>
+    </div>
+
+    <!-- Scripts -->
+    <script src="synth.js"></script>
+    <script src="midi.js"></script>
+    <script src="rhythm.js"></script>
+    <script src="trainer.js"></script>
+    <script src="gesture.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>
